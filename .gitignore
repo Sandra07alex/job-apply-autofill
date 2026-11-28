@@ -3,3 +3,6 @@ node_modules/
 .DS_Store
 # Never commit your real profile backup
 job-profile*.json
+
+# Scraped output (regenerate with npm run scrape:infopark)
+data/

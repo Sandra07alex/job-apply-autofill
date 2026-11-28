@@ -77,6 +77,22 @@
   .notice { background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; line-height: 1.5; }
   .notice button { margin-left: 6px; }
   a { color: var(--a); }
+  /* Find jobs at Infopark */
+  #ip .wrap table { min-width: 980px; }
+  #ip td { padding: 7px 8px; vertical-align: top; }
+  #ip td.t a { font-weight: 600; text-decoration: none; }
+  #ip td.t a:hover { text-decoration: underline; }
+  #ip .small { display: block; font-size: 11px; color: var(--m); margin-top: 2px; }
+  #ip .lv { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  #ip .lv-yes { background: #dcfce7; color: #166534; } #ip .lv-maybe { background: #fef3c7; color: #92400e; } #ip .lv-no { background: #fee2e2; color: #991b1b; }
+  #ip .new { background: #dbeafe; color: #1d4ed8; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+  #ip .soon { color: #b45309; font-weight: 600; } #ip .closed { color: #9ca3af; text-decoration: line-through; }
+  #ip tr.closedrow td { opacity: .55; }
+  #ip tr.added td { background: #f0fdf4; }
+  #ip select.em { font-size: 12px; padding: 3px 4px; width: auto; max-width: 220px; }
+  #ip .ipdesc { white-space: pre-wrap; font-size: 12px; line-height: 1.5; color: #374151; background: #f9fafb; border-radius: 8px; padding: 8px 10px; margin-top: 6px; max-height: 220px; overflow: auto; }
+  #ip details summary { cursor: pointer; font-size: 11px; color: var(--a); margin-top: 3px; }
+  #ipProgress { font-size: 13px; color: var(--m); }
 </style>
 </head>
 <body>
@@ -84,6 +100,29 @@
   <div id="notice" class="notice" hidden></div>
   <h1>Email companies</h1>
   <p class="sub">Write your emails once, send them to each company in Gmail with your resume attached, and track who replied. You review every email and click Send yourself.</p>
+
+  <section id="ip">
+    <h2>Find jobs at Infopark <span class="row" style="margin:0"><button id="ipStop" hidden>Stop</button><button id="ipScan" class="primary">Scan Infopark</button></span></h2>
+    <p class="hint">Reads every job on <a href="https://infopark.in/companies-job" target="_blank">infopark.in/companies-job</a> (Kochi, Cherthala, Thrissur), keeps software roles, and checks each one's experience line. It takes about 3 minutes. Tick jobs and click <b>Add selected to list</b> to email them below.</p>
+    <div class="row" style="margin-top:0">
+      <span id="ipProgress"></span>
+    </div>
+    <div class="chips" id="ipChipsRow" hidden>
+      <span id="ipChips" class="chips" style="margin:0"></span>
+      <label class="hint" style="margin:0"><input type="checkbox" id="ipHideAdded" style="width:auto"> Hide ones in my list</label>
+      <label class="hint" style="margin:0"><input type="checkbox" id="ipHideClosed" style="width:auto" checked> Hide closed</label>
+      <span style="margin-left:auto" class="row"><span id="ipSelCount" class="hint" style="margin:0"></span><button id="ipAdd" class="primary" disabled>Add selected to list</button></span>
+    </div>
+    <div class="wrap" id="ipWrap" hidden>
+      <table>
+        <thead><tr><th style="width:28px"><input type="checkbox" id="ipAll" style="width:auto" title="Select all shown"></th>
+          <th>Job</th><th style="width:16%">Company</th><th style="width:15%">Experience</th>
+          <th style="width:20%">HR email</th><th style="width:11%">Phone</th><th style="width:10%">Last date</th></tr></thead>
+        <tbody id="ipRows"></tbody>
+      </table>
+      <div class="empty" id="ipEmpty" hidden>No jobs match these filters.</div>
+    </div>
+  </section>
 
   <section>
     <h2>1. Your emails <button id="resetTemplate">Reset to default</button></h2>
@@ -124,5 +163,7 @@
 </main>
 <script src="research.js"></script>
 <script src="outreach.js"></script>
+<script src="infopark.js"></script>
+<script src="outreach-infopark.js"></script>
 </body>
 </html>
