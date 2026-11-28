@@ -7,6 +7,7 @@
 //   node scripts/infopark.js --pages 3           # only first 3 listing pages
 //   node scripts/infopark.js --max-exp 2         # treat up to 2 years as entry level
 //   node scripts/infopark.js --all               # keep every software job, any experience
+//   npm run scrape:infopark -- --companies       # phone book of every company in the park
 //
 // Output: data/infopark-jobs.csv, data/infopark-jobs.json, data/infopark-companies.csv
 
@@ -27,7 +28,24 @@ const csvCell = (v) => {
 };
 const toCsv = (rows, cols) => [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\n');
 
+// Every company in the park (phone book): data/infopark-directory.csv/.json
+async function phoneBook() {
+  const res = await Infopark.directory({
+    fetch: (url, opts = {}) => fetch(url, { ...opts, headers: { 'User-Agent': 'Mozilla/5.0 (job-search script)', ...(opts.headers || {}) } }),
+    onProgress: ({ step, label, done, total }) =>
+      process.stdout.write(step === 'list' ? `  list ${label} page ${done} (${total} companies)   \r` : `  profiles ${done}/${total}            \r`),
+  });
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUT_DIR, 'infopark-directory.json'), JSON.stringify(res, null, 2));
+  fs.writeFileSync(path.join(OUT_DIR, 'infopark-directory.csv'), '﻿' + toCsv(res.companies.map((c) => ({ ...c, locations: c.locations.join(', ') })),
+    ['name', 'email', 'emails', 'phones', 'website', 'locations', 'address', 'about', 'profileUrl']));
+  const c = res.companies;
+  console.log(`\n${c.length} companies: ${c.filter((x) => x.emails.length).length} with email, ${c.filter((x) => x.phones.length).length} with phone, ${c.filter((x) => x.website).length} with website.`);
+  console.log(`Saved to ${path.join(OUT_DIR, 'infopark-directory.csv')}`);
+}
+
 async function main() {
+  if (args.includes('--companies')) return phoneBook();
   const res = await Infopark.scan({
     fetch: (url) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (job-search script)' } }),
     maxPages: Number(argVal('--pages', 999)),

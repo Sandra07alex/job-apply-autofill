@@ -17,7 +17,7 @@
   const findEmails = (s) => [...new Set((String(s).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [])
     .map((e) => e.toLowerCase()))].filter((e) => !IGNORE_EMAILS.test(e));
   const findPhones = (s) => [...new Set((String(s).match(/(?:\+?91[\s-]?)?(?:0?\d{2,4}[\s-]?)?\d{3,5}[\s-]?\d{4,6}/g) || [])
-    .map((p) => p.replace(/[^\d+]/g, ""))
+    .map((p) => p.replace(/[^\d+]/g, "").replace(/^(\+?91)0(?=\d{10}$)/, "$1"))
     .filter((p) => { const n = p.replace(/\D/g, "").length; return n >= 10 && n <= 13; }))]
     .filter((p) => !/4842415217$/.test(p)); // Infopark's own office number
 
@@ -161,7 +161,125 @@
     return { jobs, companies, listed: listed.length, software: software.length, scannedAt: new Date().toISOString() };
   }
 
-  const api = { scan, parseListing, parseDetail, parseCompany, parseExperience, verdict, isSoftware, bestEmail, BASE };
+  // ---------- Company directory (phone book) ----------
+  const LOCATIONS = [
+    ["infopark-kochi-phase-1", "Kochi Phase 1"], ["infopark-kochi-phase-2", "Kochi Phase 2"],
+    ["infopark-thrissur", "Thrissur"], ["infopark-cherthala", "Cherthala"],
+    ["i-by-infopark-ernakulam-south-metro-station", "Ernakulam South Metro"],
+  ];
+
+  // Cards on /companies pages: name, phone, website, profile link, company id (from "Job Openings").
+  function parseDirectory(html) {
+    html = String(html || "");
+    // The site answers AJAX requests with JSON: { all_companies: "<html>", pagination }.
+    if (/^\s*\{/.test(html)) { try { html = JSON.parse(html).all_companies || ""; } catch (_) {} }
+    return html.split(/<div class="compy">/).slice(1).map((card) => {
+      const slug = (card.match(/companies-profile\/([^"'?#]+)/) || [])[1];
+      if (!slug) return null;
+      const phone = text((card.match(/<div class="phone">([\s\S]*?)<\/div>/) || [])[1] || "");
+      const web = text((card.match(/<div class="web">([\s\S]*?)<\/div>/) || [])[1] || "");
+      return { slug, name: text((card.match(/<h5>([\s\S]*?)<\/h5>/) || [])[1] || ""),
+        companyId: (card.match(/infopark\.in\/jobs\/(\d+)/) || [])[1] || "",
+        phones: findPhones(phone), emails: findEmails(card), // the card's email sits in an HTML comment
+        website: web && web !== "-" ? web : "" };
+    }).filter(Boolean);
+  }
+
+  // /companies-profile/<slug>: name, then <span>s for address, phone, email, website; then the about text.
+  function parseProfile(html) {
+    const con = (String(html).match(/<div class="con">\s*<h4>([\s\S]*?)<\/div>/) || [])[1] || "";
+    const name = text((con.match(/^([\s\S]*?)<\/h4>/) || [])[1] || "");
+    const spans = [...con.matchAll(/<span>([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+    const address = spans.length && !findEmails(spans[0]).length && !/href=/.test(spans[0]) ? text(spans[0]).replace(/\s*\n\s*/g, ", ").replace(/,\s*,/g, ",") : "";
+    return {
+      name, address: address === "-" ? "" : address,
+      phones: findPhones(spans.slice(1).map(text).join("\n")),
+      emails: findEmails(decode(con)),
+      website: (con.match(/href="(https?:\/\/[^"]+)"/) || [])[1] || "",
+      companyId: (String(html).match(/infopark\.in\/jobs\/(\d+)/) || [])[1] || "",
+      about: text((String(html).match(/<div class="comp-detail">([\s\S]*?)<\/div>/) || [])[1] || "").replace(/\n{2,}/g, "\n").slice(0, 2000),
+    };
+  }
+
+  const normSite = (u) => {
+    u = String(u || "").trim();
+    if (!u || u === "-") return "";
+    return /^https?:\/\//i.test(u) ? u : "http://" + u.replace(/^\/+/, "");
+  };
+
+  function getter(f, delayMs) {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    return async (url, opts) => {
+      for (let i = 1; i <= 3; i++) {
+        try {
+          const res = await (opts ? f(url, opts) : f(url));
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const html = await res.text();
+          if (delayMs) await sleep(delayMs);
+          return html;
+        } catch (e) {
+          if (i === 3) return "";
+          await sleep(Math.max(delayMs, 200) * i * 2);
+        }
+      }
+    };
+  }
+
+  // Every company in the park, by location, with its profile details.
+  async function directory({ fetch: f = root.fetch && root.fetch.bind(root), delayMs = 400, maxPages = 50,
+    onProgress = () => {}, shouldStop = () => false } = {}) {
+    const get = getter(f, delayMs);
+    const bySlug = new Map();
+    const take = (cards, location) => {
+      let fresh = 0;
+      for (const c of cards) {
+        const old = bySlug.get(c.slug);
+        if (old) { if (location && !old.locations.includes(location)) old.locations.push(location); continue; }
+        bySlug.set(c.slug, { ...c, locations: location ? [location] : [] });
+        fresh++;
+      }
+      return fresh;
+    };
+    // Each location's list, page by page, until a page adds nothing.
+    for (const [slug, label] of LOCATIONS) {
+      for (let p = 1; p <= maxPages && !shouldStop(); p++) {
+        onProgress({ step: "list", label, done: p, total: bySlug.size });
+        const cards = parseDirectory(await get(`${BASE}/companies/${slug}${p > 1 ? "?page=" + p : ""}`));
+        if (!cards.length || !take(cards, label)) break;
+      }
+    }
+    // The "all companies" list catches any company without a location (it's loaded as JSON).
+    let lastKey = "";
+    for (let p = 1; p <= maxPages && !shouldStop(); p++) {
+      onProgress({ step: "list", label: "All", done: p, total: bySlug.size });
+      const cards = parseDirectory(await get(`${BASE}/companies/0?page=${p}`, { headers: { "X-Requested-With": "XMLHttpRequest" } }));
+      // Stop on an empty page, or one identical to the last (in case the site ignores ?page).
+      const key = cards.map((c) => c.slug).join(",");
+      if (!cards.length || key === lastKey) break;
+      lastKey = key;
+      take(cards, "");
+    }
+
+    const list = [...bySlug.values()];
+    for (const [i, c] of list.entries()) {
+      if (shouldStop()) break;
+      onProgress({ step: "profiles", done: i + 1, total: list.length });
+      const p = parseProfile(await get(`${BASE}/companies-profile/${c.slug}`));
+      const emails = [...new Set([...p.emails, ...c.emails])];
+      Object.assign(c, {
+        name: p.name || c.name, companyId: p.companyId || c.companyId, address: p.address, about: p.about,
+        phones: [...new Set([...p.phones, ...c.phones])], emails, email: bestEmail(emails),
+        website: normSite(p.website || c.website), profileUrl: `${BASE}/companies-profile/${c.slug}`,
+        jobsUrl: (p.companyId || c.companyId) ? `${BASE}/jobs/${p.companyId || c.companyId}` : "",
+        checked: true,
+      });
+    }
+    list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    return { companies: list, scannedAt: new Date().toISOString(), complete: !shouldStop() };
+  }
+
+  const api = { scan, directory, parseListing, parseDetail, parseCompany, parseDirectory, parseProfile,
+    parseExperience, verdict, isSoftware, bestEmail, LOCATIONS, BASE };
   root.Infopark = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

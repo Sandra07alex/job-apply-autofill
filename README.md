@@ -60,8 +60,9 @@ extension/
   jobfeed.js      Reads public job feeds and filters jobs by role, location, recency and level
   research.js     Reads a company's site and turns what it finds into personal note ideas
   outreach.html/js The "Email companies" page (template, company list, preview)
-  infopark.js     Reads infopark.in jobs: software roles, experience level, HR email/phone/website
+  infopark.js     Reads infopark.in: jobs (software roles, experience level) and the company directory
   outreach-infopark.js The "Find jobs at Infopark" section of Email companies (scan, filter, add to list)
+  directory.html/js The "Infopark phone book": every company in the park with email, phone, website, address
   gmail.js        Runs on Gmail pages; in a draft opened from "Email companies" it attaches your resume and notices Send
   resume.js       Turns pasted resume text into a profile
   fill.js         The core: reads each form field, decides what it's asking for, fills it
@@ -75,6 +76,7 @@ tests/
   infopark.test.js Checks the Infopark scan on a fake infopark.in, then the page in the real extension
 scripts/
   infopark.js     `npm run scrape:infopark`: the same scan from the command line, saved to data/*.csv
+                  (`-- --companies` saves the phone book to data/infopark-directory.csv)
   guide.test.js   Walks the step-by-step bar through a mock three-step application
   gmail.test.js   Runs gmail.js against mock Gmail compose windows (each way of attaching)
   extension.test.js Loads the real extension in Chromium: "Open in Gmail" and the step-by-step bar end to end

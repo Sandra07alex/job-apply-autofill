@@ -13,6 +13,7 @@ overwriteEl.addEventListener("change", () => {
 document.getElementById("edit").addEventListener("click", () => chrome.runtime.openOptionsPage());
 document.getElementById("apps").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") }));
 document.getElementById("mail").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("outreach.html") }));
+document.getElementById("book").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("directory.html") }));
 document.getElementById("find").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("findjobs.html") }));
 
 // On Google search pages: save every job in the Google Jobs list. It runs on the page, with its own progress and Stop.

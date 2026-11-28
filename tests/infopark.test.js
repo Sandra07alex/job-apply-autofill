@@ -38,6 +38,36 @@ const site = {
   '/companies/profile/4': profile('Aabasoft', 'Carnival Infopark, Kochi', 'aabasoft.com'),
   '/companies/profile/5': profile('Emsyne', 'Thapasya, Kochi', 'emsyne.com'),
 };
+
+// ---------- Company directory fixtures ----------
+const dcard = (name, slug, id, phone, web, mail) => `<div class="compy"><div class="logo"><img src="x.png"></div><h5>${name}</h5>
+  <div class="address details"><!-- <div class="mail"><i></i> ${mail || ''}</div> -->
+  ${phone ? `<div class="phone"><i class="fa-solid fa-phone"></i> ${phone}</div>` : ''}${web ? `<div class="web"><i></i> ${web}</div>` : ''}</div>
+  <div class="btn-sec"><a href="https://infopark.in/jobs/${id}"><button>Job Openings</button></a>
+  <a href="https://infopark.in/companies-profile/${slug}"><button>Company Profile</button></a></div></div>`;
+const dpage = (cards) => `<div class="company-profile">${cards.join('')}</div>`;
+const dprofile = (name, id, address, phone, mail, web, about) => `<div class="carer-box"><div class="logo-con"><img src="x.png" alt="">
+  <div class="con"><h4>${name}</h4><span>${address.replace(/, /g, ', <br />\n')}</span><span>${phone || '-'}</span><span>${mail || '-'}</span>
+  <span>${web ? `<a class="btn-a" href="${web}" target="_blank">${web}</a>` : '-'}</span></div></div>
+  <div class="btn-sec"><a href="https://infopark.in/jobs/${id}"><button>Job Openings</button></a></div></div>
+  <div class="comp-detail">${about}</div></div></section><footer>Email: info@infopark.in</footer>`;
+const dsite = {
+  '/companies/infopark-kochi-phase-1': dpage([dcard('Alpha Soft', 'alpha-soft', 11, '0484 487 8903', 'www.alpha.com', 'hr@alpha.com'),
+    dcard('Beta Labs', 'beta-labs', 12, '', '', '')]),
+  '/companies/infopark-kochi-phase-1?page=2': dpage([dcard('Gamma AI', 'gamma-ai', 13, '9876543210', 'gamma.ai', '')]),
+  '/companies/infopark-kochi-phase-1?page=3': dpage([]),
+  '/companies/infopark-thrissur': dpage([dcard('Alpha Soft', 'alpha-soft', 11, '0484 487 8903', 'www.alpha.com', 'hr@alpha.com'),
+    dcard('Zeta Apps', 'zeta-apps', 14, '', 'zeta.in', '')]),
+  '/companies/0?page=1': JSON.stringify({ all_companies: dpage([dcard('Alpha Soft', 'alpha-soft', 11, '', '', ''), dcard('Omega Systems', 'omega', 15, '', '', '')]), pagination: '' }),
+  '/companies/0?page=2': JSON.stringify({ all_companies: dpage([dcard('Beta Labs', 'beta-labs', 12, '', '', '')]), pagination: '' }),
+  '/companies/0?page=3': JSON.stringify({ all_companies: '', pagination: '' }),
+  '/companies-profile/alpha-soft': dprofile('Alpha Soft Pvt Ltd', 11, 'Tower 1, Infopark Phase II, Kochi - 682303', '', 'careers@alpha.com', 'http://www.alpha.com', 'We build React and Node.js apps for fintech.'),
+  '/companies-profile/beta-labs': dprofile('Beta Labs', 12, '-', '0484 2999999', 'info@beta.in', '', 'Data analytics.'),
+  '/companies-profile/gamma-ai': dprofile('Gamma AI', 13, 'Carnival Infopark, Kochi', '', '', '', 'Computer vision.'),
+  '/companies-profile/zeta-apps': dprofile('Zeta Apps', 14, 'Koratty, Thrissur', '', 'jobs@zeta.in', 'https://zeta.in', 'Flutter apps.'),
+  '/companies-profile/omega': dprofile('Omega Systems', 15, 'Ernakulam', '', 'hr@omega.com', '', 'ERP.'),
+};
+Object.assign(site, dsite);
 const fetched = [];
 const fakeFetch = async (url) => {
   const u = new URL(url); const key = u.pathname + u.search;
@@ -80,6 +110,24 @@ const fakeFetch = async (url) => {
   assert.strictEqual(r.jobs[r.jobs.length - 1].level, 'maybe', 'entry-level jobs first');
   assert.ok(!fetched.includes('/company-jobs/details/1/101'), 'senior/hardware jobs are not opened');
   assert.strictEqual(fetched.filter((k) => k === '/companies/profile/4').length, 1, 'each company profile read once');
+
+  // ---------- Company directory ----------
+  const d = await I.directory({ fetch: fakeFetch, delayMs: 0 });
+  const D = Object.fromEntries(d.companies.map((c) => [c.slug, c]));
+  console.log('== infopark directory:', d.companies.map((c) => `${c.name} [${c.locations}] ${c.email} ${c.phones} ${c.website}`).join(' | '));
+  assert.deepStrictEqual(d.companies.map((c) => c.name), ['Alpha Soft Pvt Ltd', 'Beta Labs', 'Gamma AI', 'Omega Systems', 'Zeta Apps'], 'all companies, A-Z, profile names');
+  assert.deepStrictEqual(D['alpha-soft'].locations, ['Kochi Phase 1', 'Thrissur'], 'listed in two places');
+  assert.deepStrictEqual(D['alpha-soft'].emails, ['careers@alpha.com', 'hr@alpha.com'], 'profile email, plus the one hidden in the card');
+  assert.strictEqual(D['alpha-soft'].email, 'careers@alpha.com');
+  assert.deepStrictEqual(D['alpha-soft'].phones, ['04844878903'], 'phone from the card when the profile has none');
+  assert.strictEqual(D['alpha-soft'].address, 'Tower 1, Infopark Phase II, Kochi - 682303');
+  assert.match(D['alpha-soft'].about, /React and Node\.js/);
+  assert.strictEqual(D['alpha-soft'].jobsUrl, 'https://infopark.in/jobs/11');
+  assert.strictEqual(D['gamma-ai'].website, 'http://gamma.ai', 'card website gets a scheme');
+  assert.strictEqual(D['beta-labs'].address, '', '"-" means no address');
+  assert.deepStrictEqual(D['omega'].locations, [], 'only in the all-companies list');
+  assert.ok(!d.companies.some((c) => c.emails.includes('info@infopark.in')));
+  assert.strictEqual(fetched.filter((k) => k === '/companies-profile/alpha-soft').length, 1, 'each profile read once');
 
   // ---------- In the extension ----------
   const { chromium } = require('playwright');
@@ -129,6 +177,39 @@ const fakeFetch = async (url) => {
     const fresh = await page.$$eval('#ipRows tr', (rs) => rs.filter((r) => r.querySelector('.new')).map((r) => r.querySelector('td.t > a').textContent));
     console.log('== infopark ext: second scan NEW:', fresh.join(', '));
     assert.deepStrictEqual(fresh, ['React Developer Intern']);
+
+    // ---------- Phone book page ----------
+    const book = await ctx.newPage();
+    await book.goto(`chrome-extension://${id}/directory.html`);
+    assert.match(await book.textContent('#list'), /No companies yet/);
+    await book.click('#update');
+    await book.waitForFunction(() => /^Updated/.test(document.getElementById('progress').textContent), null, { timeout: 60000 });
+    const names = () => book.$$eval('.card h3', (h) => h.map((x) => x.textContent));
+    console.log('== phone book:', await book.textContent('#progress'), '|', (await names()).join(', '));
+    assert.strictEqual((await names()).length, 5);
+    await book.fill('#q', 'react');
+    await book.waitForTimeout(300);
+    assert.deepStrictEqual(await names(), ['Alpha Soft Pvt Ltd'], 'search reads the about text');
+    assert.strictEqual(await book.textContent('.card mark'), 'React');
+    await book.fill('#q', '');
+    await book.waitForTimeout(300);
+    await book.click('#locs button:has-text("Thrissur")');
+    assert.deepStrictEqual(await names(), ['Alpha Soft Pvt Ltd', 'Zeta Apps']);
+    await book.click('#locs button:has-text("All")');
+    await book.check('#fPhone');
+    assert.deepStrictEqual(await names(), ['Alpha Soft Pvt Ltd', 'Beta Labs', 'Gamma AI']);
+    await book.uncheck('#fPhone');
+    await book.check('#fHiring'); // the job scan above found jobs at company ids 2 and 4 only
+    assert.deepStrictEqual(await names(), []);
+    await book.uncheck('#fHiring');
+    assert.strictEqual(await book.getAttribute('.card a[href^="tel:"]', 'href'), 'tel:04844878903');
+    await book.click('.card:has(h3:text("Zeta Apps")) button:has-text("Add to Email companies")');
+    await book.waitForSelector('.card:has(h3:text("Zeta Apps")) .tag.inlist');
+    const after = await sw.evaluate(async () => (await chrome.storage.local.get('outreach')).outreach.rows.map((r) => `${r.company} <${r.email}>`));
+    console.log('== phone book: email list now', after.join(' | '));
+    assert.ok(after.includes('Zeta Apps <jobs@zeta.in>'));
+    const saved = await sw.evaluate(async () => (await chrome.storage.local.get('infoparkDirectory')).infoparkDirectory.companies.length);
+    assert.strictEqual(saved, 5, 'saved for next time');
     console.log('infopark: all checks passed');
   } finally {
     await ctx.close();
